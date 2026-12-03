@@ -1,0 +1,26 @@
+# Devices to monitor. File paths are relative to this file.
+#
+# SSH credentials are never stored here: they are read from environment variables
+# (NETDRIFT_USERNAME / NETDRIFT_PASSWORD by default, or the names set per device below).
+
+devices:
+  - name: core-r1
+    host: 192.168.10.1
+    device_type: cisco_ios
+    baseline: ../baselines/core-r1.cfg
+    mock_running: ../mock_configs/core-r1.cfg
+
+  - name: edge-fw1
+    host: 192.168.10.2
+    device_type: mikrotik_routeros
+    baseline: ../baselines/edge-fw1.rsc
+    mock_running: ../mock_configs/edge-fw1.rsc
+
+  - name: branch-r2
+    host: 10.30.0.2
+    device_type: juniper_junos
+    baseline: ../baselines/branch-r2.conf
+    mock_running: ../mock_configs/branch-r2.conf
+    # Per-device credentials, if this box uses a different account:
+    # username_env: BRANCH_SSH_USER
+    # password_env: BRANCH_SSH_PASSWORD

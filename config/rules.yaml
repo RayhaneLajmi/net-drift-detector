@@ -1,0 +1,53 @@
+# Rules that raise the severity of a change. Any change not matched here is LOW.
+#
+# Each pattern is a case-insensitive regex tested against the changed line AND every parent
+# section it sits in. So "^line vty" also catches a change *inside* the line vty block, and
+# "^/ip firewall" catches every rule under the RouterOS firewall menu.
+#
+# When several rules match, the most severe one wins.
+
+rules:
+  - id: telnet-enabled
+    pattern: 'transport input .*telnet|^telnet;?$|^set telnet disabled=no'
+    severity: critical
+    description: Telnet (cleartext management) enabled
+
+  - id: local-accounts
+    pattern: '^username |^user \S+$|^root-authentication$|^/user$'
+    severity: critical
+    description: Local user account added, removed or changed
+
+  - id: device-auth
+    pattern: '^enable (secret|password)|^aaa '
+    severity: critical
+    description: Device authentication (AAA / enable) changed
+
+  - id: firewall-acl
+    pattern: '^(ip|ipv6|mac) access-list|^access-list |^access-class |^ip access-group |^/ip(v6)? firewall|^firewall$'
+    severity: high
+    description: Firewall rule or ACL changed
+
+  - id: remote-access-lines
+    pattern: '^line vty'
+    severity: high
+    description: Remote management lines (VTY) changed
+
+  - id: snmp
+    pattern: '^snmp-server (community|host|user|group)|^/snmp|^snmp$'
+    severity: high
+    description: SNMP access changed
+
+  - id: routing
+    pattern: '^(ip|ipv6) route |^router (bgp|ospf|eigrp|isis|rip)|^/ip route|^/routing|^routing-options$|^protocols$'
+    severity: high
+    description: Routing changed
+
+  - id: management-services
+    pattern: '^ip (ssh|http) |^/ip service$|^services$'
+    severity: medium
+    description: Management service settings changed
+
+  - id: logging-ntp
+    pattern: '^logging |^ntp |^/system (logging|ntp)|^syslog$|^ntp$'
+    severity: medium
+    description: Logging or time source changed (affects the audit trail)

@@ -1,0 +1,33 @@
+# Example: run netdrift on a schedule and alert on new drift.
+#
+# GitHub-hosted runners cannot reach devices on your private network, so for real routers run
+# this on a self-hosted runner inside the network (labels below). The runner keeps netdrift.db
+# between runs, which is what lets netdrift alert once per incident instead of on every run.
+#
+# Repository secrets used: NETDRIFT_USERNAME, NETDRIFT_PASSWORD and, optionally,
+# NETDRIFT_SLACK_WEBHOOK / NETDRIFT_DISCORD_WEBHOOK.
+
+name: Scheduled drift check
+
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "*/30 * * * *"   # every 30 minutes; uncomment once a self-hosted runner is set up
+
+jobs:
+  check:
+    runs-on: [self-hosted, netdrift]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false # keep netdrift.db from previous runs
+      - run: python -m pip install -e ".[ssh]"
+      - name: Check devices
+        env:
+          NETDRIFT_USERNAME: ${{ secrets.NETDRIFT_USERNAME }}
+          NETDRIFT_PASSWORD: ${{ secrets.NETDRIFT_PASSWORD }}
+          NETDRIFT_SLACK_WEBHOOK: ${{ secrets.NETDRIFT_SLACK_WEBHOOK }}
+          NETDRIFT_DISCORD_WEBHOOK: ${{ secrets.NETDRIFT_DISCORD_WEBHOOK }}
+          NETDRIFT_NOTIFY_MIN_SEVERITY: medium
+        # Exit codes 1 and 2 mean "drift found" and are reported through alerts, not as a failed job.
+        run: netdrift check --no-diff || [ $? -le 2 ]

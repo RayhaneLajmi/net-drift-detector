@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>netdrift · drift timeline</title>
+<style>
+  :root {
+    --bg: #0b1020; --panel: #111830; --panel-2: #0e1528; --line: #22304f; --text: #d7def5; --muted: #7d8bb3;
+    --accent: #00e5ff; --accent-2: #7c4dff;
+    --none: #3ddc97; --low: #4fc3f7; --medium: #ffca28; --high: #ff5c5c; --critical: #ff2d75; --error: #c77dff;
+    --mono: "Fira Code", Consolas, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 18px 28px; border-bottom: 1px solid var(--line);
+           background: linear-gradient(90deg, rgba(0,229,255,.08), rgba(124,77,255,.08)); }
+  .logo { font: 700 20px var(--mono); background: linear-gradient(90deg, var(--accent), var(--accent-2));
+          -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header .sub { color: var(--muted); }
+  header .live { margin-left: auto; color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+  .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--none); box-shadow: 0 0 0 0 rgba(61,220,151,.7); animation: pulse 2s infinite; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(61,220,151,0); } 100% { box-shadow: 0 0 0 0 rgba(61,220,151,0); } }
+
+  main { display: grid; grid-template-columns: 280px 1fr; gap: 24px; padding: 24px 28px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+  .stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  @media (max-width: 700px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .stat .n { font: 700 28px var(--mono); }
+  .stat .l { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+
+  aside h2, section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; }
+  .device { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid transparent; border-radius: 10px;
+            cursor: pointer; margin-bottom: 6px; background: var(--panel-2); }
+  .device:hover { border-color: var(--line); }
+  .device.active { border-color: var(--accent); background: rgba(0,229,255,.06); }
+  .device .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex: none; }
+  .device .name { font-family: var(--mono); font-weight: 600; }
+  .device .meta { color: var(--muted); font-size: 12px; }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+  select, button.toggle { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  button.toggle[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .filters .count { margin-left: auto; color: var(--muted); font-size: 12px; }
+
+  .day { color: var(--muted); font: 600 12px var(--mono); margin: 18px 0 8px 22px; }
+  .timeline { position: relative; }
+  .timeline::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 0; width: 2px; background: var(--line); }
+  .event { position: relative; margin: 0 0 10px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .event::before { content: ""; position: absolute; left: -21px; top: 16px; width: 12px; height: 12px; border-radius: 50%;
+                   background: var(--sev, var(--none)); box-shadow: 0 0 10px var(--sev, var(--none)); }
+  .event .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .time { font: 12px var(--mono); color: var(--muted); }
+  .chip { font: 600 12px var(--mono); padding: 1px 8px; border-radius: 6px; background: rgba(0,229,255,.1); color: var(--accent); }
+  .kind { font-weight: 600; }
+  .pill { font: 700 11px var(--mono); padding: 1px 8px; border-radius: 999px; color: #0b1020; background: var(--sev); text-transform: uppercase; }
+  .summary { margin-top: 4px; }
+  .more { margin-left: auto; background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 8px; padding: 2px 10px; cursor: pointer; font: inherit; font-size: 12px; }
+  .more:hover { color: var(--text); }
+
+  .details { margin-top: 12px; display: none; }
+  .details.open { display: block; }
+  .flag { font: 12px var(--mono); padding: 3px 0; display: flex; gap: 8px; }
+  .flag .sev { width: 70px; flex: none; font-weight: 700; color: var(--sev); }
+  .flag .why { color: var(--muted); }
+  pre.diff { margin: 10px 0 0; padding: 10px 0; background: #070b17; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; font: 12px/1.55 var(--mono); }
+  pre.diff div { padding: 0 12px; white-space: pre; }
+  pre.diff .add { background: rgba(61,220,151,.12); color: #7ee7b0; }
+  pre.diff .del { background: rgba(255,92,92,.12); color: #ff9b9b; }
+  pre.diff .hunk { color: var(--accent-2); }
+  pre.diff .meta { color: var(--muted); }
+  .empty { color: var(--muted); padding: 30px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">netdrift</span>
+  <span class="sub">configuration drift timeline</span>
+  <span class="live"><span class="pulse"></span><span id="updated">loading</span></span>
+</header>
+
+<main>
+  <div class="stats">
+    <div class="stat"><div class="n" id="s-devices">-</div><div class="l">Devices</div></div>
+    <div class="stat"><div class="n" id="s-sync" style="color: var(--none)">-</div><div class="l">In sync</div></div>
+    <div class="stat"><div class="n" id="s-drift" style="color: var(--high)">-</div><div class="l">Drifted (high+)</div></div>
+    <div class="stat"><div class="n" id="s-error" style="color: var(--error)">-</div><div class="l">Unreachable</div></div>
+  </div>
+
+  <aside>
+    <h2>Devices</h2>
+    <div id="devices"></div>
+  </aside>
+
+  <section>
+    <h2>Timeline</h2>
+    <div class="filters">
+      <select id="severity" aria-label="Minimum severity">
+        <option value="">All severities</option>
+        <option value="low">Low and above</option>
+        <option value="medium">Medium and above</option>
+        <option value="high">High and above</option>
+        <option value="critical">Critical only</option>
+      </select>
+      <button class="toggle" id="drift-only" aria-pressed="false">Drift events only</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div id="timeline" class="timeline"></div>
+  </section>
+</main>
+
+<script>
+const KIND = {
+  monitoring_started: "Monitoring started", drift_detected: "Drift detected", drift_changed: "Drift changed",
+  drift_resolved: "Drift resolved", error: "Collection failed", recovered: "Reachable again", baseline_accepted: "Baseline accepted",
+};
+const state = { device: null, minSeverity: "", driftOnly: false };
+const openIds = new Set();
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+async function api(path) {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  return res.json();
+}
+function sevVar(event) {
+  if (event.kind === "error") return "var(--error)";
+  return `var(--${event.severity || "none"})`;
+}
+function fmtTime(ts) { return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+function fmtDay(ts) { return new Date(ts).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
+function ago(ts) {
+  const s = (Date.now() - new Date(ts)) / 1000;
+  if (s < 90) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+}
+
+async function loadDevices() {
+  const devices = await api("/api/devices");
+  const box = document.getElementById("devices");
+  box.replaceChildren();
+  const all = el("div", "device" + (state.device === null ? " active" : ""));
+  const allDot = el("span", "dot"); allDot.style.background = "var(--accent)";
+  const allText = el("div"); allText.append(el("div", "name", "All devices"), el("div", "meta", `${devices.length} monitored`));
+  all.append(allDot, allText);
+  all.onclick = () => { state.device = null; refresh(); };
+  box.append(all);
+
+  for (const d of devices) {
+    const item = el("div", "device" + (state.device === d.device ? " active" : ""));
+    const dot = el("span", "dot");
+    dot.style.background = d.status === "error" ? "var(--error)" : d.status === "drift" ? `var(--${d.severity})` : "var(--none)";
+    dot.style.boxShadow = `0 0 8px ${dot.style.background}`;
+    const label = d.status === "drift" ? `${d.severity} drift` : d.status === "error" ? "unreachable" : "in sync";
+    const text = el("div");
+    text.append(el("div", "name", d.device), el("div", "meta", `${label} · checked ${ago(d.last_checked)}`));
+    item.append(dot, text);
+    item.onclick = () => { state.device = d.device; refresh(); };
+    box.append(item);
+  }
+
+  document.getElementById("s-devices").textContent = devices.length;
+  document.getElementById("s-sync").textContent = devices.filter(d => d.status === "clean").length;
+  document.getElementById("s-drift").textContent =
+    devices.filter(d => d.status === "drift" && (d.severity === "high" || d.severity === "critical")).length;
+  document.getElementById("s-error").textContent = devices.filter(d => d.status === "error").length;
+}
+
+function renderDiff(diff) {
+  const pre = el("pre", "diff");
+  for (const line of diff.split("\n")) {
+    let cls = "";
+    if (line.startsWith("+++") || line.startsWith("---")) cls = "meta";
+    else if (line.startsWith("@@")) cls = "hunk";
+    else if (line.startsWith("+")) cls = "add";
+    else if (line.startsWith("-")) cls = "del";
+    pre.append(el("div", cls, line || " "));
+  }
+  return pre;
+}
+
+async function toggleDetails(event, box, button) {
+  if (box.classList.toggle("open")) {
+    openIds.add(event.id);
+    button.textContent = "Hide diff";
+    if (!box.dataset.loaded) {
+      const full = await api(`/api/events/${event.id}`);
+      const flagged = (full.changes || []).filter(c => c.rule_id);
+      for (const c of flagged) {
+        const row = el("div", "flag");
+        row.style.setProperty("--sev", `var(--${c.severity})`);
+        row.append(el("span", "sev", c.severity.toUpperCase()), el("span", null, `${c.op} ${c.context}`), el("span", "why", `· ${c.description}`));
+        box.append(row);
+      }
+      const other = (full.changes || []).length - flagged.length;
+      if (other > 0) box.append(el("div", "flag", `${other} other change(s) not matched by a rule`));
+      if (full.diff) box.append(renderDiff(full.diff));
+      box.dataset.loaded = "1";
+    }
+  } else {
+    openIds.delete(event.id);
+    button.textContent = "Show diff";
+  }
+}
+
+async function loadEvents() {
+  const params = new URLSearchParams({ limit: "500" });
+  if (state.device) params.set("device", state.device);
+  if (state.minSeverity) params.set("min_severity", state.minSeverity);
+  let events = await api(`/api/events?${params}`);
+  if (state.driftOnly) events = events.filter(e => e.kind.startsWith("drift"));
+
+  const box = document.getElementById("timeline");
+  box.replaceChildren();
+  document.getElementById("count").textContent = `${events.length} event${events.length === 1 ? "" : "s"}`;
+  if (!events.length) {
+    box.append(el("div", "empty", "No events match these filters. Run `netdrift check` to record some."));
+    return;
+  }
+
+  let lastDay = null;
+  for (const e of events) {
+    const day = fmtDay(e.ts);
+    if (day !== lastDay) { box.append(el("div", "day", day)); lastDay = day; }
+
+    const card = el("div", "event");
+    card.style.setProperty("--sev", sevVar(e));
+    const row = el("div", "row");
+    row.append(el("span", "time", fmtTime(e.ts)), el("span", "chip", e.device), el("span", "kind", KIND[e.kind] || e.kind));
+    if (e.severity !== "none") row.append(el("span", "pill", e.severity));
+    card.append(row, el("div", "summary", e.summary));
+
+    if (e.kind.startsWith("drift_detected") || e.kind === "drift_changed") {
+      const button = el("button", "more", "Show diff");
+      const details = el("div", "details");
+      button.onclick = () => toggleDetails(e, details, button);
+      row.append(button);
+      card.append(details);
+      if (openIds.has(e.id)) { openIds.delete(e.id); toggleDetails(e, details, button); }
+    }
+    box.append(card);
+  }
+}
+
+async function refresh() {
+  try {
+    await Promise.all([loadDevices(), loadEvents()]);
+    document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
+  } catch (err) {
+    document.getElementById("updated").textContent = "connection lost, retrying";
+    console.error(err);
+  }
+}
+
+document.getElementById("severity").onchange = (ev) => { state.minSeverity = ev.target.value; refresh(); };
+document.getElementById("drift-only").onclick = (ev) => {
+  state.driftOnly = !state.driftOnly;
+  ev.target.setAttribute("aria-pressed", String(state.driftOnly));
+  refresh();
+};
+refresh();
+setInterval(refresh, 30000);
+</script>
+</body>
+</html>

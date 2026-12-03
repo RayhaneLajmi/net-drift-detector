@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install -e ".[dev,web]"
+      - run: pytest -q
+
+  demo:
+    # Runs the real CLI against the mock configs: proves drift is detected end to end.
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e .
+      - name: Drift check (mock mode)
+        env:
+          COLUMNS: "140"
+        run: |
+          set +e
+          netdrift check --mock --no-notify
+          code=$?
+          set -e
+          echo "exit code: $code"
+          # The mock configs contain critical drift on purpose, so exit code 2 is the expected result.
+          test "$code" -eq 2
